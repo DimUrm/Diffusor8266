@@ -571,6 +571,74 @@ void runStaSync() {
 }
 
 // === LITE ВЕБ-ИНТЕРФЕЙС И OTA ===
+const char HELP_HTML[] PROGMEM = R"rawliteral(<!DOCTYPE html><html><head><meta charset='UTF-8'>
+<meta name='viewport' content='width=device-width,initial-scale=1'>
+<style>
+body{font-family:Arial,sans-serif;background:#1e1e24;color:#eee;padding:12px;margin:0;font-size:14px;line-height:1.45;}
+.c{background:#2b2d42;padding:15px;border-radius:12px;max-width:420px;margin:auto;}
+h3,h4{color:#2ec4b6;margin:14px 0 6px;}
+ul{padding-left:18px;margin:4px 0 10px;}
+code{background:#1e1e24;padding:2px 5px;border-radius:4px;color:#ff9f1c;font-size:13px;}
+.b{display:block;width:100%;padding:11px;margin:12px 0 4px;font-size:15px;font-weight:bold;border-radius:8px;color:#fff;text-align:center;text-decoration:none;background:#4a4e69;box-sizing:border-box;}
+</style></head><body><div class='c'>
+<h3>Справка (Aroma Diffuser)</h3>
+
+<h4>1. Управление кнопками</h4>
+<ul>
+<li><b>WAKE (RST):</b> будит экран на 6 сек (покажет заряд, режим, пшик).</li>
+<li><b>Короткий клик MENU:</b> обучение (экран <code>tr</code>) — зажмите и держите <code>MENU</code> до нужного облака пара (0.5–30 с).</li>
+<li><b>Удержание MENU 2 с:</b> смена интервала <code>P1</code> (5м) &rarr; <code>P2</code> (15м) &rarr; <code>P3</code> (30м) &rarr; <code>OF</code> (пауза).</li>
+<li><b>Удержание MENU 5 с:</b> точка доступа Wi-Fi <code>AP</code> (<code>192.168.4.1</code>, пароль <code>12345678password</code>).</li>
+</ul>
+
+<h4>2. Коды дисплея TM1637</h4>
+<ul>
+<li><code>01..99</code> — % заряда АКБ 18650</li>
+<li><code>Lo</code> — разряд (&lt;3.20 В), пшики заблокированы</li>
+<li><code>P1/P2/P3/OF</code> — 5/15/30 мин или пауза</li>
+<li><code>rF</code> — бак пуст (&le;5%), пора долить и сбросить</li>
+<li><code>tr</code> / <code>AP</code> / <code>Sy</code> — обучение / Wi-Fi / синхронизация NTP+MQTT</li>
+<li><code>C_ C= C≡</code> и <code>FL</code> — идёт зарядка / заряжен (STDBY)</li>
+</ul>
+
+<h4>3. Калибровка счётчика бака</h4>
+<p>Физического датчика нет, остаток считается по сумме секунд распыления:</p>
+<ul>
+<li>Залейте полный флакон и нажмите <b>БАК ЗАПРАВЛЕН (СБРОС)</b>.</li>
+<li>Когда жидкость закончится, посмотрите на главной странице цифры <code>(XXXX/3000 с)</code>.</li>
+<li>Впишите <code>XXXX</code> (минус ~5% запаса) в <b>/cfg &rarr; Ресурс бака</b> и снова нажмите сброс.</li>
+</ul>
+
+<h4>4. Ночной режим, PIR и ночник</h4>
+<ul>
+<li>В ночные часы (после NTP) пшики отключаются.</li>
+<li>При включённом <b>PIR (AM312)</b>: днём пшик по движению (не чаще интервала <code>P1–P3</code>), ночью — только плавный ночник на <code>GPIO0</code>.</li>
+</ul>
+
+<h4>5. Прошивка OTA и MQTT</h4>
+<ul>
+<li><b>OTA:</b> страница <code>/update</code> (залить <code>firmware.bin</code> из PlatformIO).</li>
+<li><b>MQTT состояние</b> (<code>&lt;topic&gt;/state</code>, JSON):<br>
+<code>{"bat":85,"v":3.98,"tank":74,"mode":15,"paused":0,"spray":4.0,"night":1,"pir":1,"led":1}</code></li>
+<li><b>MQTT команды</b> (<code>&lt;topic&gt;/set</code>, слать с <code>retain=true</code>):<br>
+<code>{"paused":0,"mode":15,"spray":4.5,"night":1,"n_start":23,"n_end":7,"pir":1,"led":1,"led_sec":15,"refill":1,"spray_now":1}</code></li>
+</ul>
+
+<h4>6. Сервисная распиновка (ESP-12)</h4>
+<ul>
+<li><code>GPIO15</code>: AO3400 | <code>GPIO12</code>: STDBY (1N4148)</li>
+<li><code>GPIO3(RX)</code>: USB 5V | <code>GPIO13/14/4</code>: TM1637 (PWR/CLK/DIO+K1)</li>
+<li><code>GPIO5</code>: PIR AM312 | <code>GPIO2</code>: PIR Inhibit</li>
+<li><code>GPIO0</code>: Ночник / Flash | <code>A0</code>: 1M / 270k</li>
+</ul>
+
+<a href='/' class='b'>НА ГЛАВНУЮ</a>
+</div></body></html>)rawliteral";
+
+void handleHelp() {
+  apWindowStart = millis();
+  server.send_P(200, PSTR("text/html"), HELP_HTML);
+}
 void handleRoot() {
   apWindowStart = millis();
   int tankPct = getTankRemainPct();
@@ -582,7 +650,7 @@ void handleRoot() {
   h += "input[type=number]{padding:6px;width:65px;font-size:15px;border-radius:6px;border:none;text-align:center;}</style></head><body><div class='c'>";
   h += "<h3>Aroma Diffuser</h3>";
   h += "<p>АКБ: <b>" + String(cachedPct) + "% (" + String(cachedVbat, 2) + " В)</b>" + String(isUsbConnected() ? " ⚡" : "") + "<br>";
-  h += "Бак: <b style='color:" + String(tankPct <= 10 ? "#e71d36" : "#2ec4b6") + "'>" + String(tankPct) + "%</b> | Часы: <b>" + getFormattedTimeStr() + "</b><br>";
+  h += "Бак: <b style='color:" + String(tankPct <= 10 ? "#e71d36" : "#2ec4b6") + "'>" + String(tankPct) + "%</b> (" + String(rtc.tankUsedSec) + "/" + String(cfg.tankMaxSec) + " с) | Часы: <b>" + getFormattedTimeStr() + "</b><br>";
   h += "Режим: <b>" + String(cfg.isDisabled ? "ПАУЗА" : String(cfg.sleepTimeMin) + " мин") + "</b> | Пшик: <b>" + String(cfg.sprayMs / 1000.0f, 1) + " с</b></p>";
 
   if (cfg.isDisabled) h += "<a href='/enable' class='b g'>ВКЛЮЧИТЬ АВТО</a>";
@@ -600,6 +668,7 @@ void handleRoot() {
   h += "<a href='/cfg' class='b o'>СЕТЬ / MQTT / НОЧЬ / PIR</a>";
   if (cfg.wifiSsid[0] != '\0') h += "<a href='/sync' class='b gr'>СИНХР. NTP/MQTT СЕЙЧАС</a>";
   h += "<a href='/update' class='b gr'>ПРОШИВКА (OTA)</a>";
+  h += "<a href='/help' class='b gr'>СПРАВКА (HELP)</a>";
   h += "<a href='/sleep' class='b d'>В СОН СЕЙЧАС</a>";
   h += "</div></body></html>";
   server.send(200, "text/html", h);
@@ -677,6 +746,7 @@ void startWifiApFlow() {
   httpUpdater.setup(&server, "/update");
   server.on("/", handleRoot);
   server.on("/cfg", handleCfgPage);
+  server.on("/help", handleHelp);
   server.on("/saveCfg", HTTP_POST, handleSaveCfg);
   server.on("/enable", []() { cfg.isDisabled = 0; saveConfig(); redirectHome(); });
   server.on("/disable", []() { cfg.isDisabled = 1; saveConfig(); redirectHome(); });
