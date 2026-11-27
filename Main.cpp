@@ -11,7 +11,7 @@ extern "C" {
 }
 
 // === АППАРАТНЫЕ КОНСТАНТЫ ===
-#define TM_4DIGIT false            // false = 2-разрядный TM1637, true = 4-разрядный TM1637
+#define TM_DIGITS 3                // Количество цифр на модуле TM1637: 2, 3 или 4
 #define TM_BRIGHTNESS 1            // Яркость 0..7 (1 — безопасно для питания от GPIO13)
 #define SPRAY_WHILE_CHARGING false // false = во время зарядки авто-пшики отключены
 #define DEFAULT_TANK_SEC 3000      // Ёмкость полного бака в секундах распыления (~45-50 мл)
@@ -193,7 +193,7 @@ enum Seg {
   S_A=0x77, S_C=0x39, S_H=0x76, S_P=0x73, S_L=0x38,
   S_o=0x5C, S_O=0x3F, S_F=0x71, S_t=0x78, S_r=0x50,
   S_S=0x6D, S_y=0x6E,
-  S_BAR1=0x08, S_BAR2=0x48, S_BAR3=0x49,
+  S_U=0x3E, S_BAR1=0x08, S_BAR2=0x48, S_BAR3=0x49,
   S_BLANK=0x00, S_DP=0x80
 };
 const uint8_t DIG[10] = {S_0, S_1, S_2, S_3, S_4, S_5, S_6, S_7, S_8, S_9};
@@ -271,8 +271,10 @@ void tmPowerOff() {
 void tmShowRaw(uint8_t d0, uint8_t d1, uint8_t d2 = S_BLANK, uint8_t d3 = S_BLANK) {
   tmStart(); tmWriteByte(0x40); tmStop();
   tmStart(); tmWriteByte(0xC0);
-  if (TM_4DIGIT) {
+  if (TM_DIGITS == 4) {
     tmWriteByte(d0); tmWriteByte(d1); tmWriteByte(d2); tmWriteByte(d3);
+  } else if (TM_DIGITS == 3) {
+    tmWriteByte(d0); tmWriteByte(d1); tmWriteByte(d2); tmWriteByte(S_BLANK);
   } else {
     tmWriteByte(d0); tmWriteByte(d1); tmWriteByte(d0); tmWriteByte(d1);
   }
@@ -302,14 +304,20 @@ uint8_t modeChar2(bool dis, uint8_t mins) {
 
 void showSeconds(uint16_t ms) {
   int tenths = (ms + 50) / 100;
-  if (tenths < 100) {
+  if (TM_DIGITS == 3) {
+    if (tenths < 100) {
+      tmShowRaw(S_BLANK, DIG[tenths / 10] | S_DP, DIG[tenths % 10]);
+    } else {
+      tmShowRaw(DIG[tenths / 100], DIG[(tenths / 10) % 10] | S_DP, DIG[tenths % 10]);
+    }
+  } else if (tenths < 100) {
     uint8_t dA = DIG[tenths / 10] | S_DP;
     uint8_t dB = DIG[tenths % 10];
-    if (TM_4DIGIT) tmShowRaw(S_BLANK, S_BLANK, dA, dB);
+    if (TM_DIGITS == 4) tmShowRaw(S_BLANK, S_BLANK, dA, dB);
     else tmShowRaw(dA, dB);
   } else {
     int sec = tenths / 10;
-    if (TM_4DIGIT) tmShowRaw(S_BLANK, S_BLANK, DIG[sec / 10], DIG[sec % 10]);
+    if (TM_DIGITS == 4) tmShowRaw(S_BLANK, S_BLANK, DIG[sec / 10], DIG[sec % 10]);
     else tmShowRaw(DIG[sec / 10], DIG[sec % 10]);
   }
 }
@@ -326,7 +334,7 @@ bool interruptibleDelay(uint32_t ms) {
 void showStatusSummary(int pct) {
   uint8_t b0 = (pct == 0) ? S_L : DIG[pct / 10];
   uint8_t b1 = (pct == 0) ? S_o : DIG[pct % 10];
-  if (TM_4DIGIT) {
+  if (TM_DIGITS == 4) {
     tmShowRaw(b0, b1, modeChar1(cfg.isDisabled), modeChar2(cfg.isDisabled, cfg.sleepTimeMin));
     if (interruptibleDelay(1100)) return;
     showSeconds(cfg.sprayMs);
@@ -1001,10 +1009,14 @@ void runChargingLoop() {
       uint8_t p0 = DIG[cachedPct / 10];
       uint8_t p1 = DIG[cachedPct % 10];
       if (fullSince != 0) {
-        if (frame % 2 == 0) tmShowRaw(S_F, S_L, S_9, S_9);
-        else tmClear();
-      } else if (TM_4DIGIT) {
+        if (frame % 2 == 0) {
+          if (TM_DIGITS == 3) tmShowRaw(S_F, S_U, S_L);
+          else tmShowRaw(S_F, S_L, S_9, S_9);
+        } else tmClear();
+      } else if (TM_DIGITS == 4) {
         tmShowRaw(p0, p1, S_C, bars[frame % 3]);
+      } else if (TM_DIGITS == 3) {
+        tmShowRaw(p0, p1, bars[frame % 3]);
       } else {
         if (frame < 3) tmShowRaw(S_C, bars[frame]);
         else tmShowRaw(p0, p1);
