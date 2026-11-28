@@ -667,7 +667,7 @@ code{background:#1e1e24;padding:2px 5px;border-radius:4px;color:#ff9f1c;font-siz
 <li><code>P1/P2/P3/OF</code> — 5/15/30 мин или пауза</li>
 <li><code>rF</code> — бак пуст (&le;5%), пора долить и сбросить</li>
 <li><code>tr</code> / <code>AP</code> / <code>Sy</code> — обучение / Wi-Fi / синхронизация NTP+MQTT</li>
-<li><code>C_ C= C≡</code> и <code>FL</code> — идёт зарядка / заряжен (STDBY)</li>
+<li>Зарядка: <code>C_ C= C≡</code> (2 разр.), <code>85_ 85= 85≡</code> (3), <code>85C_</code> (4). Заряжен (STDBY): <code>FL</code> / <code>FUL</code> / <code>FL99</code></li>
 </ul>
 
 <h4>3. Калибровка счётчика бака</h4>
